@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Affiche QR « Signalez en 30 secondes » — UniCare</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .poster { width: min(560px, 100%); aspect-ratio: 1 / 1.414; margin: 0 auto; background: #fff; border-radius: 18px; box-shadow: var(--sh-2); overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--line); }
+    .poster .top { background: linear-gradient(140deg, #0F766E, #0B4F4A); color: #fff; padding: 34px 34px 28px; }
+    .poster .top h2 { color: #fff; font-size: 34px; line-height: 1.1; margin: 16px 0 8px; }
+    .poster .top p { color: #CFF4EE; margin: 0; font-size: 16px; }
+    .poster .mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; }
+    .poster #qr { width: 220px; height: 220px; display: grid; place-items: center; border: 10px solid #fff; outline: 2px solid var(--brand-100); border-radius: 14px; }
+    .poster #qr svg, .poster #qr img { width: 100%; height: 100%; }
+    .poster .loc { font-weight: 800; font-size: 20px; }
+    .poster .bot { display: flex; justify-content: space-around; padding: 18px; border-top: 1px dashed var(--line); font-size: 13px; text-align: center; }
+    .poster .bot b { display: block; font-size: 22px; color: var(--brand); }
+    @media print { .poster { box-shadow: none; border: 0; width: 100%; border-radius: 0; } main { padding: 0 !important; } .page-head, .ctrl { display: none !important; } }
+  </style>
+</head>
+<body data-area="student" data-nowidget="1">
+<main class="container">
+  <div class="page-head"><h1>Affiche QR code</h1><p>À imprimer et coller dans chaque salle : le QR code ouvre le formulaire de signalement pré-rempli avec le lieu.</p></div>
+  <div class="grid" style="grid-template-columns:300px 1fr;align-items:start" id="lay">
+    <form class="card card-pad stack ctrl" id="ctrl">
+      <div class="field"><label for="b">Bâtiment</label><select id="b" class="input"></select></div>
+      <div class="field"><label for="r">Salle</label><input id="r" class="input" value="B12"></div>
+      <div class="field"><label for="u">Adresse publique du site</label><input id="u" class="input" placeholder="https://votre-site.netlify.app"><span class="hint">Une fois le site en ligne, collez son lien ici pour que le QR fonctionne sur téléphone.</span></div>
+      <button class="btn btn-primary" type="button" onclick="print()">Imprimer l'affiche</button>
+      <a class="btn btn-ghost" id="testLink" target="_blank" rel="noopener">Tester le lien</a>
+    </form>
+    <div class="poster">
+      <div class="top"><div id="plogo" style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px"></div>
+        <h2>Un problème dans cette salle ?</h2><p>Wi-Fi, projecteur, climatisation, propreté… Scannez et signalez en 30 secondes.</p></div>
+      <div class="mid"><div id="qr" aria-label="QR code vers le formulaire de signalement"></div><div class="loc" id="loc"></div><div class="muted small">Aucun nom requis · numéro de ticket immédiat</div></div>
+      <div class="bot"><div><b>1</b>Scannez</div><div><b>2</b>Décrivez</div><div><b>3</b>Suivez</div></div>
+    </div>
+  </div>
+</main>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+  const $ = s => document.querySelector(s);
+  if (innerWidth < 860) $('#lay').style.gridTemplateColumns = '1fr';
+  $('#plogo').innerHTML = UC_UI.LOGO_WHITE.replace('<svg', '<svg style="width:36px;height:36px"') + '<span>UniCare</span>';
+  $('#b').innerHTML = UC_DATA.BUILDINGS.map(b => `<option ${b === 'Bloc B' ? 'selected' : ''}>${b}</option>`).join('');
+  $('#u').value = localStorage.getItem('uc_public_url') || (location.protocol.startsWith('http') ? location.href.replace(/[^/]*$/, '') : '');
+  function draw() {
+    const base = ($('#u').value.trim() || location.href.replace(/[^/]*$/, '')).replace(/\/?$/, '/');
+    localStorage.setItem('uc_public_url', $('#u').value.trim());
+    const url = base + 'signaler.html?src=qr&b=' + encodeURIComponent($('#b').value) + '&room=' + encodeURIComponent($('#r').value);
+    $('#loc').textContent = [$('#b').value, $('#r').value && 'Salle ' + $('#r').value].filter(Boolean).join(' · ');
+    $('#testLink').href = url;
+    if (window.qrcode) { const q = qrcode(0, 'M'); q.addData(url); q.make(); $('#qr').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); }
+    else $('#qr').innerHTML = '<p class="small muted" style="text-align:center">QR indisponible hors ligne.<br>Connectez-vous à Internet.</p>';
+  }
+  $('#ctrl').addEventListener('input', draw);
+  draw();
+</script>
+</body>
+</html>

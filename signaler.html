@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signaler un problème — UniCare</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="student">
+<main class="container">
+  <div class="page-head">
+    <h1>Signaler un problème</h1>
+    <p>Moins de 60 secondes. Aucun nom obligatoire. Vous recevez un numéro de ticket pour suivre le traitement.</p>
+  </div>
+
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) 340px;align-items:start" id="layout">
+    <form class="card card-pad stack" id="form" novalidate>
+      <div class="field" id="f-cat">
+        <span class="label" id="catLbl">1. Catégorie du problème</span>
+        <div class="cat-grid" role="radiogroup" aria-labelledby="catLbl" id="cats"></div>
+        <span class="err">Choisissez une catégorie.</span>
+      </div>
+
+      <div class="grid g2">
+        <div class="field" id="f-building">
+          <label for="building">2. Bâtiment</label>
+          <select id="building" class="input"><option value="">Choisir…</option></select>
+          <span class="err">Indiquez le bâtiment.</span>
+        </div>
+        <div class="field">
+          <label for="room">Salle / emplacement <span class="muted">(facultatif)</span></label>
+          <input id="room" class="input" placeholder="ex. B12, Amphi 2, 1er étage">
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label" id="urgLbl">3. Urgence</span>
+        <div class="seg urg" role="radiogroup" aria-labelledby="urgLbl">
+          <label><input type="radio" name="urgency" value="1"><span>Faible</span></label>
+          <label><input type="radio" name="urgency" value="2" checked><span>Moyenne</span></label>
+          <label><input type="radio" name="urgency" value="3"><span>Élevée</span></label>
+          <label><input type="radio" name="urgency" value="4"><span>Critique</span></label>
+        </div>
+      </div>
+
+      <div class="grid g2">
+        <div class="field">
+          <span class="label" id="impLbl">Impact</span>
+          <div class="seg" role="radiogroup" aria-labelledby="impLbl">
+            <label><input type="radio" name="impact" value="1" checked><span>Moi seul·e</span></label>
+            <label><input type="radio" name="impact" value="2"><span>Une salle</span></label>
+            <label><input type="radio" name="impact" value="3"><span>Bâtiment</span></label>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" id="pplLbl">Personnes concernées</span>
+          <div class="seg" role="radiogroup" aria-labelledby="pplLbl">
+            <label><input type="radio" name="people" value="1" checked><span>1</span></label>
+            <label><input type="radio" name="people" value="2"><span>2 à 20</span></label>
+            <label><input type="radio" name="people" value="3"><span>20+</span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="field" id="f-desc">
+        <label for="desc">4. Description</label>
+        <textarea id="desc" class="input" maxlength="500" placeholder="ex. Le Wi-Fi est coupé depuis 9h, impossible d'accéder à Moodle"></textarea>
+        <span class="hint"><span id="cnt">0</span>/500 · soyez précis : quoi, depuis quand</span>
+        <span class="err">Décrivez le problème en quelques mots (10 caractères minimum).</span>
+      </div>
+
+      <div class="grid g2">
+        <div class="field">
+          <span class="label">Photo <span class="muted">(facultatif)</span></span>
+          <label class="drop" id="drop" tabindex="0">
+            <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+            <span id="dropTxt"></span>
+          </label>
+        </div>
+        <div class="field">
+          <label for="reporter">Pseudonyme <span class="muted">(facultatif)</span></label>
+          <input id="reporter" class="input" placeholder="ex. Étudiant L2 info" maxlength="40">
+          <span class="hint">Aucune donnée personnelle n'est requise.</span>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:6px">
+        <button class="btn btn-primary btn-lg" type="submit" id="submitBtn">Envoyer le signalement</button>
+        <span class="muted small">Temps écoulé : <span class="timer" id="timer">0 s</span></span>
+      </div>
+    </form>
+
+    <aside class="stack" style="position:sticky;top:84px">
+      <div class="card card-pad">
+        <h3>Priorité calculée</h3>
+        <div class="prio-box"><div class="prio-score" id="pScore">5</div><div><b id="pLabel">Moyenne</b><div class="muted small" id="pSla"></div></div></div>
+        <p class="small muted" style="margin:12px 0 0">Score = Urgence + Impact + Personnes concernées. Il détermine l'ordre de traitement et le délai cible.</p>
+      </div>
+      <div class="card card-pad">
+        <h3>Service destinataire</h3>
+        <p class="muted" id="svc" style="margin:0">Choisissez une catégorie.</p>
+      </div>
+      <div class="notice warn">${'⚠️'} <span><b>Danger immédiat ?</b> (incendie, blessé) Appelez le poste de sécurité : <b>poste 100</b>.</span></div>
+    </aside>
+  </div>
+
+  <div id="success" class="card card-pad" hidden style="max-width:620px;margin:10px auto;text-align:center"></div>
+</main>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/chatbot-engine.js"></script>
+<script src="js/chat-ui.js"></script>
+<script>
+  const { icon, esc } = UC_UI;
+  const $ = s => document.querySelector(s);
+  document.querySelector('.notice.warn').innerHTML = icon('alert') + ' <span><b>Danger immédiat ?</b> (incendie, blessé) Appelez le poste de sécurité : <b>poste 100</b>.</span>';
+  if (innerWidth < 900) $('#layout').style.gridTemplateColumns = '1fr';
+
+  $('#cats').innerHTML = Object.entries(UC_DATA.CATEGORIES).map(([k, c]) => `<label class="cat-opt"><input type="radio" name="category" value="${k}"><span><i>${c.icon}</i>${c.label}</span></label>`).join('');
+  $('#building').innerHTML += UC_DATA.BUILDINGS.map(b => `<option>${b}</option>`).join('');
+  $('#dropTxt').innerHTML = icon('camera') + '<br>Ajouter une photo';
+
+  // Pré-remplissage depuis l'URL (liens du chatbot, QR code)
+  const P = new URLSearchParams(location.search);
+  if (P.get('cat')) { const r = document.querySelector(`input[name=category][value="${P.get('cat')}"]`); if (r) r.checked = true; }
+  if (P.get('urg')) { const r = document.querySelector(`input[name=urgency][value="${P.get('urg')}"]`); if (r) r.checked = true; }
+  if (P.get('b')) $('#building').value = P.get('b');
+  if (P.get('room')) $('#room').value = P.get('room');
+  const sess = UC_STORE.session(); if (sess && sess.name) $('#reporter').value = sess.name;
+
+  const val = n => (document.querySelector(`input[name=${n}]:checked`) || {}).value;
+  function refresh() {
+    const p = UC_STORE.priority(val('urgency'), val('impact'), val('people'));
+    const colors = { Critique: '#DC2626', 'Élevée': '#EA580C', Moyenne: '#D97706', Faible: '#64748B' };
+    $('#pScore').textContent = p.score; $('#pScore').style.background = colors[p.label];
+    $('#pLabel').textContent = p.label;
+    const h = UC_DATA.SLA[p.label];
+    $('#pSla').textContent = 'Délai cible : ' + (h < 48 ? h + ' h' : h / 24 + ' jours');
+    const c = UC_DATA.CATEGORIES[val('category')];
+    $('#svc').innerHTML = c ? `<b>${c.icon} ${esc(c.service)}</b><br><span class="small">recevra votre ticket immédiatement.</span>` : 'Choisissez une catégorie.';
+  }
+  document.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('change', () => { refresh(); if (r.name === 'category') $('#f-cat').classList.remove('invalid'); }));
+  refresh();
+
+  // Chronomètre (objectif SMART : < 60 s)
+  let t0 = null, tick;
+  $('#form').addEventListener('input', () => { if (!t0) { t0 = Date.now(); tick = setInterval(() => { $('#timer').textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000); } }, { once: false });
+  $('#form').addEventListener('change', () => { if (!t0) $('#form').dispatchEvent(new Event('input')); });
+
+  // Validation : au départ du champ, effacée dès correction
+  const rules = { 'f-building': () => !!$('#building').value, 'f-desc': () => $('#desc').value.trim().length >= 10, 'f-cat': () => !!val('category') };
+  $('#building').addEventListener('blur', () => $('#f-building').classList.toggle('invalid', !rules['f-building']()));
+  $('#building').addEventListener('change', () => rules['f-building']() && $('#f-building').classList.remove('invalid'));
+  $('#desc').addEventListener('blur', () => $('#desc').value && $('#f-desc').classList.toggle('invalid', !rules['f-desc']()));
+  $('#desc').addEventListener('input', () => { $('#cnt').textContent = $('#desc').value.length; if (rules['f-desc']()) $('#f-desc').classList.remove('invalid'); });
+
+  // Photo compressée pour le stockage local
+  let photo = null;
+  $('#drop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#photo').click(); } });
+  $('#photo').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 640 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      photo = c.toDataURL('image/jpeg', 0.6);
+      $('#dropTxt').innerHTML = `<img src="${photo}" alt="Aperçu de la photo">Changer la photo`;
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+  });
+
+  $('#form').addEventListener('submit', e => {
+    e.preventDefault();
+    let first = null;
+    for (const [id, ok] of Object.entries(rules)) { const bad = !ok(); document.getElementById(id).classList.toggle('invalid', bad); if (bad && !first) first = id; }
+    if (first) { const el = document.getElementById(first); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el.querySelector('input,select,textarea') || el).focus({ preventScroll: true }); return; }
+    const secs = t0 ? Math.round((Date.now() - t0) / 1000) : 0;
+    clearInterval(tick);
+    const t = UC_STORE.create({ category: val('category'), building: $('#building').value, room: $('#room').value.trim(), urgency: val('urgency'), impact: val('impact'), people: val('people'), description: $('#desc').value, photo, reporter: $('#reporter').value, source: P.get('src') === 'qr' ? 'qr' : 'formulaire' });
+    $('#layout').hidden = true; document.querySelector('.page-head').hidden = true;
+    const s = $('#success'); s.hidden = false;
+    s.innerHTML = `<div style="width:64px;height:64px;border-radius:50%;background:var(--ok-50);color:var(--ok);display:grid;place-items:center;margin:0 auto 14px">${icon('check')}</div>
+      <h2>Signalement enregistré</h2>
+      <p class="muted">Votre numéro de ticket :</p>
+      <div style="font-size:34px;font-weight:800;color:var(--brand);letter-spacing:.02em;margin:-6px 0 8px">${t.id}</div>
+      <p>${UC_UI.catLabel(t.category)} · ${esc([t.building, t.room].filter(Boolean).join(' — '))}<br>Priorité ${UC_UI.prioBadge(t.priority)} · transmis au <b>${esc(t.service)}</b></p>
+      ${secs ? `<p class="small muted">Signalé en <b>${secs} secondes</b> ${secs <= 60 ? '✅ objectif < 60 s atteint' : ''}</p>` : ''}
+      <div class="row" style="justify-content:center;margin-top:16px">
+        <a class="btn btn-primary" href="suivi.html?id=${t.id}">Suivre mon ticket</a>
+        <button class="btn btn-ghost" id="copyBtn">Copier le numéro</button>
+        <a class="btn btn-ghost" href="signaler.html">Nouveau signalement</a>
+      </div>`;
+    s.querySelector('#copyBtn').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(t.id); UC_UI.toast('Numéro copié : ' + t.id); };
+    s.querySelector('svg').style.width = s.querySelector('svg').style.height = '30px';
+    scrollTo({ top: 0, behavior: 'smooth' });
+  });
+</script>
+</body>
+</html>

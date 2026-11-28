@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAQ — UniCare</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="student">
+<main class="container" style="max-width:900px">
+  <div class="page-head">
+    <h1>Questions fréquentes</h1>
+    <p>La base de connaissances vérifiée utilisée par l'assistant UniCare : <b id="n"></b> réponses en <b id="nc"></b> rubriques.</p>
+  </div>
+  <div class="card card-pad stack">
+    <label class="sr-only" for="q">Rechercher dans la FAQ</label>
+    <input id="q" class="input" placeholder="Rechercher : wifi, attestation, bibliothèque…">
+    <div class="chips" id="filters"></div>
+  </div>
+  <div class="card" style="margin-top:16px" id="list"></div>
+  <div class="card card-pad row" style="margin-top:16px">
+    <div><b>Vous ne trouvez pas votre réponse ?</b><div class="muted small">Posez la question à l'assistant ou transmettez-la à un conseiller.</div></div>
+    <span class="spacer"></span>
+    <button class="btn btn-primary" id="askBtn">Demander à l'assistant</button>
+  </div>
+</main>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/chatbot-engine.js"></script>
+<script src="js/chat-ui.js"></script>
+<script>
+  const { esc, md } = UC_UI;
+  const $ = s => document.querySelector(s);
+  let cat = '';
+  $('#n').textContent = UC_KB.length; $('#nc').textContent = Object.keys(UC_DATA.KB_CATS).length;
+  $('#filters').innerHTML = `<button class="chip on" data-c="">Toutes</button>` + Object.entries(UC_DATA.KB_CATS).map(([k, l]) => `<button class="chip" data-c="${k}">${l}</button>`).join('');
+  $('#filters').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; cat = b.dataset.c; $('#filters').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); render(); };
+  function render() {
+    const q = UC_BOT.norm($('#q').value).trim();
+    const list = UC_KB.filter(e => (!cat || e.cat === cat) && (!q || UC_BOT.norm(e.q + ' ' + e.a + ' ' + e.v.join(' ') + ' ' + e.k.join(' ')).includes(q)));
+    $('#list').innerHTML = list.length ? list.map(e => `<details class="faq-item"><summary><span class="badge plain" style="background:var(--line-2);color:var(--muted)">${UC_DATA.KB_CATS[e.cat]}</span>${esc(e.q)}</summary>
+      <div class="ans">${md(e.a)}${(e.act || []).filter(a => a.href).map(a => `<a class="btn btn-soft btn-sm" href="${a.href}" style="margin-top:6px">${esc(a.label)}</a>`).join(' ')}</div></details>`).join('')
+      : `<div class="empty"><b>Aucun résultat</b>Essayez un autre mot, ou demandez à l'assistant.</div>`;
+  }
+  $('#q').oninput = render;
+  $('#askBtn').onclick = () => UC_openChat($('#q').value.trim() || '');
+  render();
+</script>
+</body>
+</html>

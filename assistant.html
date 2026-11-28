@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistant IA — UniCare</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="student" data-nowidget="1" data-nofooter="1">
+<main class="container chat-page" style="padding-bottom:20px">
+  <aside class="card card-pad" style="overflow-y:auto">
+    <h3>Sujets fréquents</h3>
+    <p class="muted small">Cliquez sur une question pour la poser.</p>
+    <div id="topics" class="stack"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+    <h3>Ce que je sais faire</h3>
+    <ul class="small muted" style="padding-left:18px;margin:0">
+      <li>Répondre à <b id="nKb"></b> questions vérifiées</li>
+      <li>Créer un ticket depuis la conversation</li>
+      <li>Donner le statut d'un ticket (« TCK-0012 »)</li>
+      <li>Transmettre à un conseiller si je ne sais pas</li>
+    </ul>
+  </aside>
+  <section id="chat" aria-label="Conversation avec l'assistant"></section>
+</main>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/chatbot-engine.js"></script>
+<script src="js/chat-ui.js"></script>
+<script>
+  const chat = UC_CHAT.mountChat(document.getElementById('chat'), { id: 'p' });
+  document.getElementById('nKb').textContent = UC_KB.length;
+  const byCat = {};
+  UC_KB.forEach(e => (byCat[e.cat] = byCat[e.cat] || []).push(e));
+  document.getElementById('topics').innerHTML = Object.entries(byCat).map(([c, list]) => `
+    <details ${c === 'plateforme' ? 'open' : ''}><summary style="cursor:pointer;font-weight:700;font-size:13.5px;padding:4px 0">${UC_DATA.KB_CATS[c]} <span class="muted">(${list.length})</span></summary>
+      <div class="chips" style="margin:8px 0 4px">${list.slice(0, 5).map(e => `<button class="chip" type="button" data-q="${UC_UI.esc(e.q)}" style="text-align:left">${UC_UI.esc(e.q)}</button>`).join('')}</div></details>`).join('');
+  document.getElementById('topics').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) chat.send(b.dataset.q); });
+  const q = new URLSearchParams(location.search).get('q');
+  if (q) setTimeout(() => chat.send(q), 300); else chat.focus();
+</script>
+</body>
+</html>

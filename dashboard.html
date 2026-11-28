@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord — UniCare Admin</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="admin" data-nowidget="1">
+<main class="container" style="width:min(1320px,100% - 40px)">
+  <div class="page-head row" style="align-items:flex-end">
+    <div><h1 style="margin-bottom:4px">Tableau de bord</h1><p style="margin:0">Indicateurs clés de l'assistance étudiante — mis à jour en temps réel.</p></div>
+    <span class="spacer"></span>
+    <div class="seg" role="radiogroup" aria-label="Période">
+      <label><input type="radio" name="per" value="7"><span>7 jours</span></label>
+      <label><input type="radio" name="per" value="14" checked><span>14 jours</span></label>
+      <label><input type="radio" name="per" value="30"><span>30 jours</span></label>
+    </div>
+    <button class="btn btn-ghost no-print" onclick="print()">Imprimer</button>
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))" id="kpis"></div>
+
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card chart-card"><h3>Signalements créés vs résolus</h3><p class="muted">Par jour sur la période</p><div class="chart" id="cTrend"></div><div class="legend" id="lTrend"></div></div>
+    <div class="card chart-card"><h3>Répartition par catégorie</h3><p class="muted">Wi-Fi, équipement, administration…</p><div class="chart" id="cCat"></div></div>
+  </div>
+  <div class="grid g3" style="margin-top:18px">
+    <div class="card chart-card"><h3>Statut des tickets</h3><p class="muted">Tous les tickets de la période</p><div class="chart" id="cStatus"></div><div class="legend" id="lStatus"></div></div>
+    <div class="card chart-card"><h3>Bâtiments les plus concernés</h3><p class="muted">Nombre de signalements</p><div class="chart" id="cBld"></div></div>
+    <div class="card chart-card"><h3>Délai moyen de résolution</h3><p class="muted">Par priorité, comparé au délai cible</p><div id="cSla" class="stack"></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card chart-card"><h3>Assistant UniCare</h3><p class="muted">Conversations de la période</p><div class="grid g3" id="botKpis" style="gap:10px;margin-bottom:14px"></div><div class="chart" id="cBot"></div><div class="legend" id="lBot"></div></div>
+    <div class="card chart-card"><h3>Questions les plus posées</h3><p class="muted">Fiches de la base de connaissances</p><div id="topFaq" class="stack"></div></div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <div class="toolbar"><h3 style="margin:0">Tickets en retard</h3><span class="spacer"></span><a class="btn btn-soft btn-sm" href="admin.html?flag=late">Traiter dans la liste</a></div>
+    <div id="late"></div>
+  </div>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script>
+  const { esc, fmtDay, dur, prioBadge, statusBadge, ago } = UC_UI;
+  const D = UC_DATA, $ = s => document.querySelector(s), H = 36e5, DAY = 24 * H;
+  const BRAND = '#0F766E', BRAND2 = '#5EB8AE', GRID = '#E9EEF1', TXT = '#5B6B76';
+  const tip = $('#tip');
+  const showTip = (e, html) => { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = (e.clientX + 12) + 'px'; tip.style.top = (e.clientY - 34) + 'px'; };
+  const hideTip = () => tip.style.opacity = 0;
+  function bindTips(root) { root.querySelectorAll('[data-tip]').forEach(el => { el.addEventListener('mousemove', e => showTip(e, el.dataset.tip)); el.addEventListener('mouseleave', hideTip); }); }
+
+  // Barres horizontales
+  function hbars(el, data, color = BRAND) {
+    const W = 460, rowH = 30, labelW = 150, H2 = data.length * rowH + 6;
+    const max = Math.max(1, ...data.map(d => d.v));
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="${data.map(d => d.l + ' ' + d.v).join(', ')}">${data.map((d, i) => {
+      const w = (W - labelW - 40) * d.v / max, y = i * rowH + 4;
+      return `<text x="0" y="${y + 15}" font-size="12.5" fill="#26394A">${esc(d.l)}</text>
+        <rect x="${labelW}" y="${y + 3}" width="${Math.max(w, 2)}" height="18" rx="4" fill="${d.c || color}" data-tip="${esc(d.l)} : <b>${d.v}</b>"/>
+        <text x="${labelW + w + 6}" y="${y + 16}" font-size="12" font-weight="700" fill="#26394A">${d.v}</text>`;
+    }).join('')}</svg>`;
+    bindTips(el);
+  }
+
+  // Anneau
+  function donut(el, legend, data) {
+    const total = data.reduce((a, d) => a + d.v, 0) || 1, R = 70, r = 46, cx = 90, cy = 90;
+    let a0 = -Math.PI / 2;
+    const arcs = data.filter(d => d.v).map(d => {
+      const a1 = a0 + 2 * Math.PI * d.v / total - 0.012;
+      const big = a1 - a0 > Math.PI ? 1 : 0;
+      const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
+      const [x0, y0] = p(R, a0), [x1, y1] = p(R, a1), [x2, y2] = p(r, a1), [x3, y3] = p(r, a0);
+      const path = `M${x0},${y0} A${R},${R} 0 ${big} 1 ${x1},${y1} L${x2},${y2} A${r},${r} 0 ${big} 0 ${x3},${y3}Z`;
+      a0 = a1 + 0.012;
+      return `<path d="${path}" fill="${d.c}" data-tip="${esc(d.l)} : <b>${d.v}</b> (${Math.round(100 * d.v / total)} %)"/>`;
+    }).join('');
+    el.innerHTML = `<svg viewBox="0 0 180 180" style="max-width:220px;margin:auto" role="img" aria-label="${data.map(d => d.l + ' ' + d.v).join(', ')}">${arcs}<text x="90" y="88" text-anchor="middle" font-size="26" font-weight="800" fill="#0B1F2A">${total}</text><text x="90" y="106" text-anchor="middle" font-size="11" fill="${TXT}">tickets</text></svg>`;
+    legend.innerHTML = data.map(d => `<span><i style="background:${d.c}"></i>${esc(d.l)} · ${d.v}</span>`).join('');
+    bindTips(el);
+  }
+
+  // Courbes / barres groupées par jour
+  function series(el, legend, days, sets, type = 'line') {
+    const W = 560, Hh = 210, pl = 30, pb = 26, pt = 10, pr = 8;
+    const max = Math.max(4, ...sets.flatMap(s => s.v));
+    const step = Math.ceil(max / 4); const top = step * 4;
+    const x = i => pl + (W - pl - pr) * (days.length === 1 ? 0.5 : i / (days.length - 1));
+    const y = v => pt + (Hh - pt - pb) * (1 - v / top);
+    let g = '';
+    for (let k = 0; k <= 4; k++) { const v = k * step; g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${GRID}"/><text x="${pl - 6}" y="${y(v) + 4}" font-size="10.5" text-anchor="end" fill="${TXT}">${v}</text>`; }
+    const every = Math.ceil(days.length / 7);
+    days.forEach((d, i) => { if (i % every === 0 || i === days.length - 1) g += `<text x="${x(i)}" y="${Hh - 6}" font-size="10.5" text-anchor="middle" fill="${TXT}">${fmtDay(d)}</text>`; });
+    let body = '';
+    if (type === 'bar') {
+      const bw = Math.max(3, (W - pl - pr) / days.length / (sets.length + 1));
+      sets.forEach((s, si) => s.v.forEach((v, i) => { const cx = pl + (W - pl - pr) * (i + 0.5) / days.length + (si - (sets.length - 1) / 2) * bw; body += `<rect x="${cx - bw / 2 + 1}" y="${y(v)}" width="${bw - 2}" height="${y(0) - y(v)}" rx="2" fill="${s.c}" data-tip="${fmtDay(days[i])} · ${s.l} : <b>${v}</b>"/>`; }));
+    } else {
+      sets.forEach(s => {
+        const pts = s.v.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+        body += `<polyline points="${pts}" fill="none" stroke="${s.c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+        body += s.v.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#fff" stroke="${s.c}" stroke-width="2" data-tip="${fmtDay(days[i])} · ${s.l} : <b>${v}</b>"/>`).join('');
+      });
+    }
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${sets.map(s => s.l + ' : ' + s.v.reduce((a, b) => a + b, 0)).join(', ')}">${g}${body}</svg>`;
+    legend.innerHTML = sets.map(s => `<span><i style="background:${s.c}"></i>${s.l} · ${s.v.reduce((a, b) => a + b, 0)}</span>`).join('');
+    bindTips(el);
+  }
+
+  function render() {
+    const per = +document.querySelector('input[name=per]:checked').value;
+    const now = Date.now(), from = now - per * DAY;
+    const ALL = UC_STORE.tickets();
+    const T = ALL.filter(t => t.createdAt >= from);
+    const res = T.filter(t => t.status === 'resolu');
+    const open = ALL.filter(t => !['resolu', 'rejete'].includes(t.status));
+    const late = open.filter(t => UC_STORE.flags(t).some(f => f.k === 'late'));
+    const avgRes = res.length ? res.reduce((a, t) => a + (t.resolvedAt - t.createdAt), 0) / res.length : 0;
+    const rated = res.filter(t => t.rating != null);
+    const sat = rated.length ? rated.reduce((a, t) => a + t.rating, 0) / rated.length : 0;
+    const L = UC_STORE.logs().filter(l => l.t >= from);
+    const answered = L.filter(l => ['faq', 'ticket', 'report', 'report_offer', 'unsure', 'greeting', 'thanks', 'bye'].includes(l.type)).length;
+    const esc_ = L.filter(l => l.type === 'fallback' || l.type === 'escalade').length;
+
+    const k = [
+      ['Signalements', T.length, `${per} derniers jours`],
+      ['Taux de résolution', T.length ? Math.round(100 * res.length / T.length) + ' %' : '—', res.length + ' résolus'],
+      ['Délai moyen', avgRes ? dur(avgRes) : '—', 'création → résolution'],
+      ['Satisfaction', sat ? sat.toFixed(1).replace('.', ',') + '/10' : '—', rated.length + ' évaluations · objectif ≥ 7'],
+      ['En retard', late.length, 'tickets ouverts hors délai', late.length ? 'bad' : ''],
+      ['Réponses chatbot', L.length ? Math.round(100 * answered / L.length) + ' %' : '—', L.length + ' messages · ' + esc_ + ' escaladés']
+    ];
+    $('#kpis').innerHTML = k.map(([l, v, s, c]) => `<div class="card kpi"><div class="lbl">${l}</div><div class="val ${c || ''}">${v}</div><div class="sub">${s}</div></div>`).join('');
+
+    const days = Array.from({ length: per }, (_, i) => { const d = new Date(now - (per - 1 - i) * DAY); d.setHours(0, 0, 0, 0); return d.getTime(); });
+    const bucket = ts => days.findIndex((d, i) => ts >= d && ts < (days[i + 1] || Infinity));
+    const created = days.map(() => 0), resolved = days.map(() => 0);
+    ALL.forEach(t => { const i = bucket(t.createdAt); if (i >= 0) created[i]++; if (t.resolvedAt) { const j = bucket(t.resolvedAt); if (j >= 0) resolved[j]++; } });
+    series($('#cTrend'), $('#lTrend'), days, [{ l: 'Créés', v: created, c: BRAND }, { l: 'Résolus', v: resolved, c: '#F59E0B' }]);
+
+    const cat = Object.entries(D.CATEGORIES).map(([key, c]) => ({ l: c.icon + ' ' + c.label, v: T.filter(t => t.category === key).length, c: BRAND })).sort((a, b) => b.v - a.v);
+    hbars($('#cCat'), cat);
+
+    const stC = { nouveau: '#0369A1', analyse: '#7C3AED', en_cours: '#D97706', resolu: '#059669', rejete: '#9CA3AF' };
+    donut($('#cStatus'), $('#lStatus'), Object.entries(D.STATUSES).map(([key, s]) => ({ l: s.label, v: T.filter(t => t.status === key).length, c: stC[key] })));
+
+    const bl = D.BUILDINGS.map(b => ({ l: b, v: T.filter(t => t.building === b).length })).filter(d => d.v).sort((a, b) => b.v - a.v).slice(0, 6);
+    hbars($('#cBld'), bl, BRAND2);
+
+    $('#cSla').innerHTML = ['Critique', 'Élevée', 'Moyenne', 'Faible'].map(p => {
+      const r = res.filter(t => t.priority === p); const avg = r.length ? r.reduce((a, t) => a + (t.resolvedAt - t.createdAt), 0) / r.length : 0;
+      const target = D.SLA[p] * H, pct = Math.min(100, avg / target * 100), ok = avg <= target;
+      return `<div><div class="row" style="justify-content:space-between;margin-bottom:5px">${prioBadge(p)}<span class="small"><b class="${ok ? 'pass' : 'fail'}">${avg ? dur(avg) : '—'}</b> <span class="muted">/ cible ${dur(target)}</span></span></div>
+        <div class="bar-mini"><div style="width:${avg ? pct : 0}%;background:${ok ? '#14B8A6' : '#DC2626'}"></div></div></div>`;
+    }).join('');
+
+    const faqN = L.filter(l => l.type === 'faq' || l.type === 'unsure').length;
+    $('#botKpis').innerHTML = [['Messages', L.length], ['Réponses FAQ', faqN], ['Escalades', esc_]].map(([l, v]) => `<div style="background:var(--line-2);border-radius:10px;padding:10px 12px"><div class="small muted">${l}</div><b style="font-size:20px">${v}</b></div>`).join('');
+    const bAns = days.map(() => 0), bEsc = days.map(() => 0);
+    L.forEach(l => { const i = bucket(l.t); if (i < 0) return; if (l.type === 'fallback' || l.type === 'escalade') bEsc[i]++; else bAns[i]++; });
+    series($('#cBot'), $('#lBot'), days, [{ l: 'Répondues', v: bAns, c: BRAND }, { l: 'Escaladées', v: bEsc, c: '#F59E0B' }], 'bar');
+
+    const cnt = {}; L.filter(l => l.id && (l.type === 'faq' || l.type === 'unsure')).forEach(l => cnt[l.id] = (cnt[l.id] || 0) + 1);
+    const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const mx = top.length ? top[0][1] : 1;
+    $('#topFaq').innerHTML = top.length ? top.map(([id, n]) => { const e = UC_KB.find(x => x.id === id); return e ? `<div><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="small" style="font-weight:600">${esc(e.q)}</span><b class="small">${n}</b></div><div class="bar-mini" style="margin-top:5px"><div style="width:${100 * n / mx}%"></div></div></div>` : ''; }).join('') : '<div class="empty">Aucune question sur la période.</div>';
+
+    $('#late').innerHTML = late.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Ticket</th><th>Problème</th><th>Priorité</th><th>Statut</th><th>Créé</th></tr></thead><tbody>${late.sort((a, b) => b.score - a.score).slice(0, 8).map(t => `<tr onclick="location.href='admin.html?id=${t.id}'"><td class="id">${t.id}</td><td class="desc">${esc(t.description)}</td><td>${prioBadge(t.priority)}</td><td>${statusBadge(t.status)}</td><td class="small muted">${ago(t.createdAt)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty"><b>Aucun ticket en retard 🎉</b>Tous les tickets ouverts respectent leur délai cible.</div>';
+  }
+  document.querySelectorAll('input[name=per]').forEach(r => r.onchange = render);
+  render();
+</script>
+</body>
+</html>

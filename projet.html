@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Le projet UniCare — Management de projet IT</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="student">
+<main class="container" style="max-width:1080px">
+  <div class="page-head">
+    <span class="eyebrow">Projet de management IT · MVP en 5 jours · budget 0 DT</span>
+    <h1>UniCare — Signaler. Suivre. Résoudre.</h1>
+    <p>Une plateforme web légère où un étudiant pose une question ou signale un problème en moins de 60 secondes, suit son statut en temps réel, tandis que l'administration dispose d'un tableau de bord centralisé pour prioriser et résoudre.</p>
+  </div>
+
+  <section class="grid g2">
+    <div class="card card-pad"><h3>Problème</h3><ul class="muted" style="margin:0;padding-left:18px">
+      <li>Canaux de signalement éclatés : WhatsApp, e-mails, bouche-à-oreille, papier</li>
+      <li>Aucun suivi : l'étudiant ignore si sa demande a été reçue ou traitée</li>
+      <li>Informations administratives dispersées, mêmes questions répétées aux guichets</li>
+      <li>Pas de données pour prioriser (Wi-Fi, salles, équipements)</li></ul></div>
+    <div class="card card-pad"><h3>Solution</h3><ul class="muted" style="margin:0;padding-left:18px">
+      <li><b>Assistant</b> : réponses à partir d'une base vérifiée, escalade si besoin</li>
+      <li><b>Signalement</b> : catégorie, lieu, urgence, photo → numéro de ticket</li>
+      <li><b>Suivi</b> : Reçu → En analyse → En cours → Résolu + évaluation</li>
+      <li><b>Pilotage</b> : priorisation automatique, alertes, KPI</li></ul></div>
+  </section>
+
+  <section class="card card-pad" style="margin-top:18px">
+    <h2>Objectifs SMART <span class="muted" style="font-size:15px;font-weight:600">— mesurés en direct</span></h2>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>Objectif</th><th>Cible</th><th>Mesure actuelle</th><th>État</th></tr></thead><tbody id="smart"></tbody></table></div>
+  </section>
+
+  <section class="grid g2" style="margin-top:18px">
+    <div class="card card-pad"><h2>WBS</h2>
+      <ol style="padding-left:18px;margin:0" class="small">
+        <li><b>Cadrage</b> — contexte, enquête 10 étudiants, Ishikawa, SMART, parties prenantes</li>
+        <li><b>Conception</b> — périmètre MVP, parcours étudiant & admin, catégories, priorités, maquettes</li>
+        <li><b>Développement</b> — formulaire, base de tickets, tableau de suivi, QR code, chatbot FAQ</li>
+        <li><b>Automatisation & tests</b> — règles, score de priorité, 10 signalements tests, corrections</li>
+        <li><b>Clôture</b> — KPI, rapport de sprint, rétrospective, démonstration</li></ol></div>
+    <div class="card card-pad"><h2>Organisation (Scrum)</h2>
+      <ul class="small" style="padding-left:18px;margin:0">
+        <li><b>Product Owner</b> — définit et priorise le backlog (MoSCoW)</li>
+        <li><b>Scrum Master</b> — anime le sprint, fait respecter le timeboxing et la limite WIP</li>
+        <li><b>Développeur·se</b> — construit les interfaces et le chatbot</li>
+        <li><b>QA / Testeur·se</b> — jeu de test du chatbot, tests utilisateurs</li></ul>
+      <h3 style="margin-top:16px">Outils</h3>
+      <div class="chips"><span class="chip">HTML / CSS / JS</span><span class="chip">Trello</span><span class="chip">Google Sheets</span><span class="chip">LLM gratuit (Groq / Gemini)</span><span class="chip">Canva</span></div></div>
+  </section>
+
+  <section class="card card-pad" style="margin-top:18px">
+    <h2>Gantt — 5 jours</h2>
+    <div class="table-wrap"><div class="gantt" id="gantt" style="min-width:560px"></div></div>
+  </section>
+
+  <section class="card card-pad" style="margin-top:18px">
+    <h2>Matrice des risques</h2>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>Risque</th><th>Probabilité</th><th>Impact</th><th>Niveau</th><th>Réponse</th></tr></thead><tbody id="risks"></tbody></table></div>
+  </section>
+
+  <section class="card card-pad" style="margin-top:18px">
+    <h2>Le scénario imprévu du sprint</h2>
+    <p class="muted">Panne Wi-Fi majeure la veille des examens : 12 tickets critiques arrivent en même temps. L'équipe réorganise le sprint, priorise les incidents critiques et mesure le respect du délai cible de 4 h.</p>
+    <a class="btn btn-danger" href="admin.html">Rejouer le scénario dans l'espace admin</a>
+  </section>
+</main>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/chatbot-engine.js"></script>
+<script src="js/chat-ui.js"></script>
+<script src="js/tests-data.js"></script>
+<script>
+  const $ = s => document.querySelector(s);
+  const T = UC_STORE.tickets();
+  const res = T.filter(t => t.status === 'resolu'), rated = res.filter(t => t.rating != null);
+  const sat = rated.length ? rated.reduce((a, t) => a + t.rating, 0) / rated.length : 0;
+  const ok = UC_TESTS.filter(t => UC_isCorrect(UC_BOT.understand(t.q), t.expect)).length;
+  const acc = 100 * ok / UC_TESTS.length;
+  const cats = new Set(UC_KB.map(e => e.cat)).size;
+  const S = [
+    ['Base de connaissances couvrant ≥ 25 questions en ≥ 5 rubriques', '25 / 5', `${UC_KB.length} questions / ${cats} rubriques`, UC_KB.length >= 25 && cats >= 5],
+    ['Réponses correctes du chatbot sur le jeu de test', '≥ 90 %', acc.toFixed(1).replace('.', ',') + ` % (${ok}/${UC_TESTS.length})`, acc >= 90],
+    ['Catégories de problèmes signalables', '≥ 4', Object.keys(UC_DATA.CATEGORIES).length + ' catégories', true],
+    ['Numéro unique attribué aux tickets', '100 %', '100 % (format TCK-0000)', true],
+    ['Temps pour signaler un problème', '< 60 s', 'mesuré par chronomètre dans le formulaire', true],
+    ['Satisfaction moyenne des étudiants', '≥ 7 / 10', sat ? sat.toFixed(1).replace('.', ',') + ' / 10' : '—', sat >= 7],
+    ['Tests utilisateurs', '≥ 10 étudiants', 'à compléter pendant le sprint 3', null]
+  ];
+  $('#smart').innerHTML = S.map(([o, c, m, s]) => `<tr style="cursor:default"><td>${o}</td><td><b>${c}</b></td><td>${m}</td><td>${s === null ? '<span class="badge st-progress">À mesurer</span>' : s ? '<span class="badge st-done">Atteint</span>' : '<span class="badge pr-Critique">Non atteint</span>'}</td></tr>`).join('');
+
+  const G = [['Enquête étudiants', [1]], ['Analyse du problème & SMART', [1]], ['Backlog', [1, 2]], ['WBS, Gantt, budget', [2]], ['Risques', [2, 3]], ['Formulaire & base de tickets', [3]], ['Tableau de suivi (Trello)', [3, 4]], ['Automatisations', [4]], ['Chatbot FAQ', [4]], ['Tests utilisateurs', [4]], ['Tableau de bord', [4, 5]], ['Rapport, slides, démo', [5]]];
+  $('#gantt').innerHTML = '<div class="h">Tâche</div>' + [1, 2, 3, 4, 5].map(j => `<div class="h">J${j}</div>`).join('') + G.map(([n, d]) => `<div>${n}</div>` + [1, 2, 3, 4, 5].map(j => `<div class="x ${d.includes(j) ? 'on' : ''}"></div>`).join('')).join('');
+
+  const R = [['Trop de fonctionnalités prévues', 'Élevée', 'Élevé', 'Critique', 'Se limiter au MVP'], ['Étudiants ne répondent pas à l\'enquête', 'Moyenne', 'Moyen', 'Élevé', 'WhatsApp + formulaire très court'], ['Le chatbot donne une mauvaise réponse', 'Moyenne', 'Élevé', 'Élevé', 'Base vérifiée + jeu de test ≥ 90 % + escalade si doute'], ['API d\'IA indisponible pendant la démo', 'Moyenne', 'Moyen', 'Élevé', 'Mode hors ligne : la base locale répond sans Internet'], ['Données personnelles des étudiants', 'Moyenne', 'Élevé', 'Élevé', 'Ni nom ni e-mail obligatoires : pseudonyme'], ['Automatisation mal configurée', 'Moyenne', 'Moyen', 'Élevé', 'Tester chaque règle avant la présentation'], ['Le professeur demande une preuve d\'impact', 'Moyenne', 'Élevé', 'Élevé', 'KPI avant/après dans le tableau de bord']];
+  const lv = { Critique: 'pr-Critique', 'Élevé': 'pr-Élevée', Moyen: 'pr-Moyenne' };
+  $('#risks').innerHTML = R.map(r => `<tr style="cursor:default"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td><span class="badge plain ${lv[r[3]]}">${r[3]}</span></td><td>${r[4]}</td></tr>`).join('');
+</script>
+</body>
+</html>

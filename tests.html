@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qualité du chatbot — UniCare Admin</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="admin" data-nowidget="1">
+<main class="container" style="width:min(1200px,100% - 40px)">
+  <div class="page-head row" style="align-items:flex-end">
+    <div><h1 style="margin-bottom:4px">Qualité du chatbot</h1>
+      <p style="margin:0">Objectif SMART : <b>≥ 90 % de réponses correctes</b> sur un jeu de questions de test formulées autrement que dans la base.</p></div>
+    <span class="spacer"></span>
+    <button class="btn btn-primary" id="runBtn">Lancer les tests</button>
+  </div>
+
+  <div class="grid g4" id="kpis"></div>
+
+  <div class="card card-pad" style="margin-top:16px">
+    <h3>Tester une nouvelle question</h3>
+    <form class="row" id="addForm">
+      <label class="sr-only" for="nq">Question</label><input id="nq" class="input" style="flex:2;min-width:220px" placeholder="Question d'un étudiant…">
+      <label class="sr-only" for="ne">Réponse attendue</label><select id="ne" class="input" style="flex:1;min-width:200px"></select>
+      <button class="btn btn-ghost">Ajouter au jeu de test</button>
+    </form>
+    <p class="small muted" style="margin:8px 0 0">Les questions ajoutées sont gardées dans ce navigateur. Ajoutez les vraies questions des étudiants testeurs pour mesurer la qualité réelle.</p>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="toolbar"><h3 style="margin:0">Résultats détaillés</h3><span class="spacer"></span>
+      <div class="seg" role="radiogroup" aria-label="Filtre"><label><input type="radio" name="flt" value="all" checked><span>Tous</span></label><label><input type="radio" name="flt" value="fail"><span>Échecs</span></label></div></div>
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>#</th><th>Question de test</th><th>Attendu</th><th>Obtenu</th><th>Confiance</th><th>Résultat</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</main>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/chatbot-engine.js"></script>
+<script src="js/tests-data.js"></script>
+<script>
+  const { esc } = UC_UI, $ = s => document.querySelector(s);
+  const LBL = { report: 'Création de ticket', fallback: 'Refus + escalade', ticket: 'Statut de ticket', greeting: 'Salutation', thanks: 'Remerciement' };
+  const name = id => LBL[id] || (UC_KB.find(e => e.id === id) || {}).q || id;
+  $('#ne').innerHTML = UC_KB.map(e => `<option value="${e.id}">${esc(e.q)}</option>`).join('') + Object.entries(LBL).map(([k, v]) => `<option value="${k}">[${v}]</option>`).join('');
+  const custom = () => JSON.parse(localStorage.getItem('uc_custom_tests') || '[]');
+  let results = [];
+
+  function run() {
+    const tests = [...UC_TESTS, ...custom().map(t => ({ ...t, custom: true }))];
+    const t0 = performance.now();
+    results = tests.map(t => { const r = UC_BOT.understand(t.q); return { ...t, r, ok: UC_isCorrect(r, t.expect) }; });
+    const ms = (performance.now() - t0) / tests.length;
+    const ok = results.filter(x => x.ok).length, pct = 100 * ok / results.length;
+    const faq = results.filter(x => !LBL[x.expect]), faqOk = faq.filter(x => x.ok).length;
+    const oos = results.filter(x => x.expect === 'fallback'), oosOk = oos.filter(x => x.ok).length;
+    $('#kpis').innerHTML = [
+      ['Précision globale', pct.toFixed(1).replace('.', ',') + ' %', `${ok} / ${results.length} correctes`, pct >= 90],
+      ['Questions FAQ', (100 * faqOk / faq.length).toFixed(1).replace('.', ',') + ' %', `${faqOk} / ${faq.length} bien orientées`, faqOk / faq.length >= 0.9],
+      ['Hors périmètre détecté', oos.length ? Math.round(100 * oosOk / oos.length) + ' %' : '—', 'aucune réponse inventée', oosOk === oos.length],
+      ['Temps de réponse', ms.toFixed(1).replace('.', ',') + ' ms', 'par question, sans serveur', true]
+    ].map(([l, v, s, good]) => `<div class="card kpi"><div class="lbl">${l}</div><div class="val" style="color:${good ? 'var(--ok)' : 'var(--danger)'}">${v}</div><div class="sub">${s}</div></div>`).join('');
+    UC_STORE.log && localStorage.setItem('uc_last_test', JSON.stringify({ t: Date.now(), pct }));
+    renderRows();
+  }
+  function renderRows() {
+    const f = document.querySelector('input[name=flt]:checked').value;
+    $('#rows').innerHTML = results.map((x, i) => [x, i]).filter(([x]) => f === 'all' || !x.ok).map(([x, i]) => {
+      const got = x.r.type === 'faq' || x.r.type === 'unsure' ? (x.r.entry ? x.r.entry.q : '—') + (x.r.type === 'unsure' ? ' <span class="muted small">(avec confirmation)</span>' : '') : LBL[x.r.type] || x.r.type;
+      return `<tr style="cursor:default"><td class="muted small">${i + 1}</td><td>${esc(x.q)} ${x.custom ? '<span class="badge plain st-new">ajoutée</span>' : ''}</td><td class="small">${esc(name(x.expect))}</td><td class="small">${got}</td>
+        <td class="small">${x.r.conf != null ? Math.round(x.r.conf * 100) + ' %' : '—'}</td><td>${x.ok ? '<span class="pass">✓ Correct</span>' : '<span class="fail">✗ Erreur</span>'}</td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="empty">Aucun échec 🎉</td></tr>';
+  }
+  $('#runBtn').onclick = run;
+  document.querySelectorAll('input[name=flt]').forEach(r => r.onchange = renderRows);
+  $('#addForm').onsubmit = e => { e.preventDefault(); const q = $('#nq').value.trim(); if (!q) return; const c = custom(); c.push({ q, expect: $('#ne').value }); localStorage.setItem('uc_custom_tests', JSON.stringify(c)); $('#nq').value = ''; run(); UC_UI.toast('Question ajoutée au jeu de test'); };
+  run();
+</script>
+</body>
+</html>

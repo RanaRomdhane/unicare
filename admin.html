@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestion des tickets — UniCare Admin</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="admin" data-nowidget="1">
+<main class="container" style="width:min(1320px,100% - 40px)">
+  <div class="page-head row" style="align-items:flex-end">
+    <div><h1 style="margin-bottom:4px">Gestion des tickets</h1><p style="margin:0">Priorisez, affectez et résolvez les signalements étudiants.</p></div>
+    <span class="spacer"></span>
+    <button class="btn btn-ghost" id="exportBtn"></button>
+    <button class="btn btn-danger" id="outageBtn" title="Scénario du projet : panne Wi-Fi majeure avant les examens"></button>
+  </div>
+
+  <div class="grid g4" id="kpis" style="margin-bottom:16px"></div>
+
+  <div class="card">
+    <div class="toolbar">
+      <label class="sr-only" for="q">Rechercher</label>
+      <input id="q" class="input search" placeholder="Rechercher : numéro, description, salle…">
+      <label class="sr-only" for="fStatus">Statut</label><select id="fStatus" class="input"><option value="">Tous les statuts</option><option value="open">Ouverts</option></select>
+      <label class="sr-only" for="fCat">Catégorie</label><select id="fCat" class="input"><option value="">Toutes catégories</option></select>
+      <label class="sr-only" for="fPrio">Priorité</label><select id="fPrio" class="input"><option value="">Toutes priorités</option><option>Critique</option><option>Élevée</option><option>Moyenne</option><option>Faible</option></select>
+      <label class="sr-only" for="fBld">Bâtiment</label><select id="fBld" class="input"><option value="">Tous bâtiments</option></select>
+      <label class="sr-only" for="fFlag">Alerte</label><select id="fFlag" class="input"><option value="">Toutes alertes</option><option value="late">En retard</option><option value="assign">À affecter</option><option value="urgent">Urgent</option></select>
+      <div class="seg" role="radiogroup" aria-label="Affichage">
+        <label><input type="radio" name="view" value="table" checked><span>Liste</span></label>
+        <label><input type="radio" name="view" value="kanban"><span>Kanban</span></label>
+      </div>
+    </div>
+    <div id="view"></div>
+  </div>
+
+  <details class="card card-pad" style="margin-top:16px">
+    <summary style="cursor:pointer;font-weight:700">Règles automatiques actives (équivalent Trello Butler)</summary>
+    <ul class="muted" style="margin:12px 0 0">
+      <li><b>Nouveau ticket critique</b> → étiquette rouge « Urgent », en tête de liste.</li>
+      <li><b>Ticket non traité depuis 24 h</b> ou <b>délai cible dépassé</b> → étiquette « En retard ».</li>
+      <li><b>Ticket sans responsable</b> → étiquette « À affecter ».</li>
+      <li><b>Ticket résolu</b> → date de clôture enregistrée + demande d'évaluation à l'étudiant.</li>
+      <li><b>Ticket rejeté</b> → motif de rejet obligatoire.</li>
+      <li><b>Limite WIP</b> : alerte si un agent a plus de 3 tickets « En cours ».</li>
+    </ul>
+  </details>
+  <p class="small muted" style="margin-top:14px">Données de démonstration stockées dans ce navigateur. <button class="btn btn-ghost btn-sm" id="resetBtn">Réinitialiser les données</button></p>
+</main>
+
+<div class="overlay" id="ov"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle"></aside>
+
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script>
+  const { icon, esc, statusBadge, prioBadge, catLabel, fmtDate, ago, toast } = UC_UI;
+  const D = UC_DATA, $ = s => document.querySelector(s);
+  const PR = { Critique: 4, 'Élevée': 3, Moyenne: 2, Faible: 1 };
+  $('#exportBtn').innerHTML = icon('download') + ' Exporter CSV';
+  $('#outageBtn').innerHTML = icon('alert') + ' Simuler panne Wi-Fi (examens)';
+  $('#fCat').innerHTML += Object.entries(D.CATEGORIES).map(([k, c]) => `<option value="${k}">${c.label}</option>`).join('');
+  $('#fStatus').innerHTML += Object.entries(D.STATUSES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
+  $('#fBld').innerHTML += D.BUILDINGS.map(b => `<option>${b}</option>`).join('');
+  const P = new URLSearchParams(location.search);
+  ['fStatus', 'fCat', 'fPrio', 'fFlag'].forEach(id => { const v = P.get(id.slice(1).toLowerCase()); if (v) $('#' + id).value = v; });
+
+  const flagHtml = t => UC_STORE.flags(t).map(f => `<span class="badge plain flag flag-${f.k}">${f.label}</span>`).join(' ');
+
+  function filtered() {
+    const q = $('#q').value.trim().toLowerCase();
+    const st = $('#fStatus').value, c = $('#fCat').value, p = $('#fPrio').value, b = $('#fBld').value, fl = $('#fFlag').value;
+    return UC_STORE.tickets().filter(t => (!q || (t.id + ' ' + t.description + ' ' + t.room + ' ' + t.building + ' ' + t.assignee).toLowerCase().includes(q))
+      && (!st || (st === 'open' ? !['resolu', 'rejete'].includes(t.status) : t.status === st)) && (!c || t.category === c) && (!p || t.priority === p) && (!b || t.building === b)
+      && (!fl || UC_STORE.flags(t).some(f => f.k === fl)))
+      .sort((a, b) => { const oa = ['resolu', 'rejete'].includes(a.status), ob = ['resolu', 'rejete'].includes(b.status); return oa - ob || b.score - a.score || b.createdAt - a.createdAt; });
+  }
+
+  function renderKpis() {
+    const T = UC_STORE.tickets(), open = T.filter(t => !['resolu', 'rejete'].includes(t.status));
+    const late = open.filter(t => UC_STORE.flags(t).some(f => f.k === 'late')).length;
+    const k = [['Tickets ouverts', open.length, 'sur ' + T.length + ' au total', 'open', ''], ['Critiques ouverts', open.filter(t => t.priority === 'Critique').length, 'délai cible 4 h', 'urgent', 'bad'], ['En retard', late, 'délai cible dépassé', 'late', late ? 'bad' : ''], ['À affecter', open.filter(t => !t.assignee).length, 'sans responsable', 'assign', '']];
+    $('#kpis').innerHTML = k.map(([l, v, s, f, cls]) => `<button class="card kpi" data-f="${f}" style="text-align:left;cursor:pointer;font:inherit;color:inherit"><div class="lbl">${l}</div><div class="val ${cls}">${v}</div><div class="sub">${s}</div></button>`).join('');
+    $('#kpis').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; const f = b.dataset.f; $('#fStatus').value = f === 'open' ? 'open' : ''; $('#fFlag').value = f === 'open' ? '' : f; render(); };
+  }
+
+  function renderTable(list) {
+    return list.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Ticket</th><th>Problème</th><th>Lieu</th><th>Priorité</th><th>Statut</th><th>Affecté à</th><th>Créé</th><th>Alertes</th></tr></thead><tbody>
+      ${list.map(t => `<tr data-id="${t.id}" tabindex="0"><td class="id">${t.id}</td><td><div class="desc">${esc(t.description)}</div><div class="small muted">${catLabel(t.category)}</div></td>
+      <td class="small">${esc(t.building)}${t.room ? '<br><span class="muted">' + esc(t.room) + '</span>' : ''}</td><td>${prioBadge(t.priority)} <span class="small muted">${t.score}</span></td><td>${statusBadge(t.status)}</td>
+      <td class="small">${esc(t.assignee) || '<span class="muted">—</span>'}</td><td class="small muted" title="${fmtDate(t.createdAt)}">${ago(t.createdAt)}</td><td>${flagHtml(t)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty"><b>Aucun ticket ne correspond aux filtres</b><button class="btn btn-soft btn-sm" style="margin-top:10px" onclick="clearFilters()">Effacer les filtres</button></div>`;
+  }
+
+  function renderKanban(list) {
+    return `<div class="kanban">${Object.entries(D.STATUSES).map(([k, s]) => {
+      const items = list.filter(t => t.status === k);
+      return `<div class="kcol" data-status="${k}"><h4>${s.label}<span class="badge plain ${s.cls}">${items.length}</span></h4>
+        ${items.slice(0, 40).map(t => `<div class="kcard" draggable="true" data-id="${t.id}" tabindex="0"><div class="row" style="justify-content:space-between;margin:0 0 4px"><span class="small muted">${t.id}</span>${prioBadge(t.priority)}</div>
+        <div class="t">${esc(t.description)}</div><div class="muted small">${D.CATEGORIES[t.category].icon} ${esc(t.room || t.building)}</div>
+        <div class="row">${flagHtml(t)}</div></div>`).join('')}</div>`;
+    }).join('')}</div>`;
+  }
+
+  function render() {
+    renderKpis();
+    const list = filtered();
+    const v = document.querySelector('input[name=view]:checked').value;
+    $('#view').innerHTML = v === 'table' ? renderTable(list) : renderKanban(list);
+    if (v === 'kanban') bindDnD();
+  }
+  window.clearFilters = () => { ['q', 'fStatus', 'fCat', 'fPrio', 'fBld', 'fFlag'].forEach(id => $('#' + id).value = ''); render(); };
+
+  function bindDnD() {
+    document.querySelectorAll('.kcard').forEach(c => c.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', c.dataset.id)));
+    document.querySelectorAll('.kcol').forEach(col => {
+      col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('over'); });
+      col.addEventListener('dragleave', () => col.classList.remove('over'));
+      col.addEventListener('drop', e => {
+        e.preventDefault(); col.classList.remove('over');
+        const id = e.dataTransfer.getData('text/plain'), s = col.dataset.status, t = UC_STORE.get(id);
+        if (!t || t.status === s) return;
+        if (s === 'rejete') { openDrawer(id, 'rejete'); return; }
+        const patch = { status: s };
+        if (s !== 'nouveau' && !t.assignee) patch.assignee = D.AGENTS[t.service][0];
+        UC_STORE.update(id, patch, 'Statut modifié depuis le Kanban');
+        checkWip(patch.assignee || t.assignee, s);
+        toast(`${id} → ${D.STATUSES[s].label}`); render();
+      });
+    });
+  }
+  function checkWip(agent, s) {
+    if (s !== 'en_cours' || !agent) return;
+    const n = UC_STORE.tickets().filter(t => t.assignee === agent && t.status === 'en_cours').length;
+    if (n > 3) toast(`⚠️ Limite WIP : ${agent} a ${n} tickets en cours`);
+  }
+
+  // ---------- Panneau de détail ----------
+  let lastFocus = null;
+  function openDrawer(id, preset) {
+    const t = UC_STORE.get(id); if (!t) return;
+    lastFocus = document.activeElement;
+    const agents = D.AGENTS[t.service] || [];
+    const sel = (name, opts, cur) => `<select id="${name}" class="input">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    $('#drawer').innerHTML = `<div class="drawer-head"><div><h3 id="dTitle" style="margin:0">${t.id}</h3><div class="small muted">${catLabel(t.category)} · ${ago(t.createdAt)}</div></div><span class="spacer"></span>${statusBadge(t.status)}<button class="icon-btn" id="dClose" aria-label="Fermer">${icon('x')}</button></div>
+      <div class="drawer-body stack">
+        <p style="font-size:16px;margin:0">${esc(t.description)}</p>
+        <div class="row">${prioBadge(t.priority)} <span class="small muted">score ${t.score}/10 · délai cible ${fmtDate(UC_STORE.dueAt(t))}</span> ${flagHtml(t)}</div>
+        ${t.photo ? `<img src="${t.photo}" alt="Photo du signalement" style="border-radius:10px;max-height:220px">` : ''}
+        <dl class="kv"><dt>Lieu</dt><dd>${esc([t.building, t.room].filter(Boolean).join(' — '))}</dd><dt>Signalé par</dt><dd>${esc(t.reporter)} <span class="muted small">via ${t.source}</span></dd><dt>Service</dt><dd>${esc(t.service)}</dd>${t.rating != null ? `<dt>Satisfaction</dt><dd>${t.rating}/10 ${t.ratingComment ? '— ' + esc(t.ratingComment) : ''}</dd>` : ''}</dl>
+        <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
+        <div class="grid g2">
+          <div class="field"><label for="dStatus">Statut</label>${sel('dStatus', Object.entries(D.STATUSES).map(([k, s]) => [k, s.label]), preset || t.status)}</div>
+          <div class="field"><label for="dAssignee">Affecté à</label>${sel('dAssignee', [['', '— À affecter —'], ...agents.map(a => [a, a])], t.assignee)}</div>
+          <div class="field"><label for="dUrg">Urgence</label>${sel('dUrg', Object.entries(D.URGENCY), t.urgency)}</div>
+          <div class="field"><label for="dImp">Impact</label>${sel('dImp', Object.entries(D.IMPACT), t.impact)}</div>
+        </div>
+        <div class="field" id="f-reject" ${(preset || t.status) === 'rejete' ? '' : 'hidden'}><label for="dReject">Motif du rejet (obligatoire)</label>${sel('dReject', [['', 'Choisir…'], ['Doublon d\'un ticket existant', 'Doublon d\'un ticket existant'], ['Hors périmètre de l\'université', 'Hors périmètre'], ['Informations insuffisantes', 'Informations insuffisantes'], ['Annulé par l\'étudiant', 'Annulé par l\'étudiant']], t.rejectReason)}<span class="err">Choisissez un motif de rejet.</span></div>
+        <div class="field"><label for="dNote">Note interne / message à l'étudiant</label><textarea id="dNote" class="input" style="min-height:80px" placeholder="ex. Technicien envoyé, intervention prévue à 14h"></textarea></div>
+        <h3 style="margin-top:8px">Historique</h3>
+        <ul class="timeline">${t.history.slice().reverse().map(h => `<li><span class="dot"></span><div><b>${h.comment ? 'Commentaire' : D.STATUSES[h.status].label}</b> <span class="when">· ${fmtDate(h.t)} · ${esc(h.by)}</span></div>${h.note ? `<div class="muted small">${esc(h.note)}</div>` : ''}</li>`).join('')}</ul>
+      </div>
+      <div class="drawer-foot"><button class="btn btn-ghost" id="dCancel">Fermer</button><button class="btn btn-primary" id="dSave">Enregistrer les modifications</button></div>`;
+    $('#ov').classList.add('open'); $('#drawer').classList.add('open');
+    $('#dStatus').onchange = () => { $('#f-reject').hidden = $('#dStatus').value !== 'rejete'; };
+    $('#dReject').onchange = () => $('#f-reject').classList.remove('invalid');
+    $('#dClose').onclick = $('#dCancel').onclick = closeDrawer;
+    $('#dSave').onclick = () => {
+      const s = $('#dStatus').value;
+      if (s === 'rejete' && !$('#dReject').value) { $('#f-reject').classList.add('invalid'); $('#dReject').focus(); return; }
+      const patch = { status: s, assignee: $('#dAssignee').value, urgency: +$('#dUrg').value, impact: +$('#dImp').value };
+      if (s === 'rejete') patch.rejectReason = $('#dReject').value;
+      if (s !== 'nouveau' && !patch.assignee && s !== 'rejete') patch.assignee = (D.AGENTS[t.service] || [''])[0];
+      const note = $('#dNote').value.trim() || (s !== t.status ? (s === 'rejete' ? patch.rejectReason : { analyse: 'Ticket vérifié et affecté', en_cours: 'Intervention en cours', resolu: 'Problème résolu', nouveau: 'Remis en attente' }[s]) : '');
+      UC_STORE.update(t.id, patch, note);
+      checkWip(patch.assignee, s);
+      toast(`${t.id} mis à jour`); closeDrawer(); render();
+    };
+    setTimeout(() => $('#dStatus').focus(), 50);
+  }
+  function closeDrawer() { $('#ov').classList.remove('open'); $('#drawer').classList.remove('open'); if (lastFocus) lastFocus.focus(); }
+  $('#ov').onclick = closeDrawer;
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('#drawer').classList.contains('open')) closeDrawer();
+    if (e.key === 'Tab' && $('#drawer').classList.contains('open')) { // piège du focus
+      const f = $('#drawer').querySelectorAll('button,select,textarea,input'); const a = f[0], z = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    }
+  });
+
+  $('#view').addEventListener('click', e => { const r = e.target.closest('[data-id]'); if (r) openDrawer(r.dataset.id); });
+  $('#view').addEventListener('keydown', e => { const r = e.target.closest('[data-id]'); if (r && e.key === 'Enter') openDrawer(r.dataset.id); });
+  ['q', 'fStatus', 'fCat', 'fPrio', 'fBld', 'fFlag'].forEach(id => $('#' + id).addEventListener('input', render));
+  document.querySelectorAll('input[name=view]').forEach(r => r.onchange = render);
+
+  $('#outageBtn').onclick = () => {
+    if (!confirm('Simuler une panne Wi-Fi majeure avant les examens ? 12 tickets critiques vont être créés (scénario du sprint).')) return;
+    const n = UC_STORE.simulateOutage();
+    $('#fCat').value = 'wifi'; $('#fStatus').value = 'open';
+    toast(`🚨 ${n} tickets Wi-Fi critiques créés — à prioriser !`); render();
+  };
+  $('#resetBtn').onclick = () => { if (confirm('Réinitialiser toutes les données de démonstration ? Les tickets créés seront supprimés.')) { UC_STORE.reset(); toast('Données réinitialisées'); render(); } };
+  $('#exportBtn').onclick = () => {
+    const cols = ['id', 'createdAt', 'category', 'building', 'room', 'description', 'urgency', 'impact', 'people', 'score', 'priority', 'status', 'service', 'assignee', 'rating', 'source'];
+    const rows = [cols.join(';'), ...UC_STORE.tickets().map(t => cols.map(c => { let v = c === 'createdAt' ? new Date(t[c]).toISOString() : t[c]; return '"' + String(v ?? '').replace(/"/g, '""') + '"'; }).join(';'))];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.join('\n')], { type: 'text/csv' })); a.download = 'unicare-tickets.csv'; a.click();
+  };
+  render();
+  if (P.get('id')) openDrawer(P.get('id'));
+</script>
+</body>
+</html>

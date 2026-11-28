@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion — UniCare</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-area="student" data-nowidget="1">
+<main class="container" style="max-width:920px">
+  <div class="page-head" style="text-align:center">
+    <div id="bigLogo" style="width:72px;height:72px;margin:0 auto 14px"></div>
+    <h1>Bienvenue sur UniCare</h1>
+    <p style="margin-inline:auto">Choisissez votre espace. La démonstration ne demande aucune donnée personnelle.</p>
+  </div>
+  <div class="grid g2">
+    <form class="card card-pad stack" id="stuForm">
+      <h2 style="font-size:22px">Espace étudiant</h2>
+      <p class="muted">Poser une question, signaler un problème, suivre vos tickets.</p>
+      <div class="field"><label for="pseudo">Pseudonyme <span class="muted">(facultatif)</span></label><input id="pseudo" class="input" placeholder="ex. Yasmine" maxlength="30" autocomplete="nickname"></div>
+      <button class="btn btn-primary btn-lg" type="submit">Entrer dans l'espace étudiant</button>
+    </form>
+    <form class="card card-pad stack" id="admForm">
+      <h2 style="font-size:22px">Espace administration</h2>
+      <p class="muted">Traiter les tickets, affecter les services, suivre les KPI.</p>
+      <div class="field" id="f-code"><label for="code">Code d'accès</label><input id="code" class="input" type="password" autocomplete="off">
+        <span class="hint">Code de démonstration : <b>admin2026</b></span><span class="err">Ce code ne correspond pas. Utilisez le code de démonstration ci-dessus.</span></div>
+      <button class="btn btn-ghost btn-lg" type="submit">Entrer dans l'espace admin</button>
+    </form>
+  </div>
+</main>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/layout.js"></script>
+<script>
+  document.getElementById('bigLogo').innerHTML = UC_UI.LOGO.replace('class="logo"', 'style="width:72px;height:72px"');
+  const next = new URLSearchParams(location.search).get('next');
+  document.getElementById('stuForm').onsubmit = e => { e.preventDefault(); UC_STORE.setSession({ role: 'student', name: document.getElementById('pseudo').value.trim() }); location.href = 'index.html'; };
+  const code = document.getElementById('code');
+  code.oninput = () => document.getElementById('f-code').classList.remove('invalid');
+  document.getElementById('admForm').onsubmit = e => {
+    e.preventDefault();
+    if (code.value.trim() !== 'admin2026') { document.getElementById('f-code').classList.add('invalid'); code.focus(); return; }
+    UC_STORE.setSession({ role: 'admin', name: 'Admin' });
+    location.href = next && /^[\w-]+\.html$/.test(next) ? next : 'admin.html';
+  };
+  if (next) document.getElementById('code').focus();
+</script>
+</body>
+</html>
